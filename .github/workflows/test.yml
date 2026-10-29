@@ -40,6 +40,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # `npm test` runs the test files through Node's type stripping, which
+      # erases annotations without checking them, so a type regression would
+      # pass CI unnoticed. tsc reads the same tsconfig.json the `npm run build`
+      # script uses (`noEmit: true`, `strict: true`) and fails on any error.
+      - name: Type-check frontend
+        run: npx tsc --noEmit
+
       # Node test runner for tests/*.test.ts, followed by the cross-file version
       # consistency check. tests/writingControls.browser.cjs is deliberately not
       # part of `npm test`: it is a manual regression script that needs a running

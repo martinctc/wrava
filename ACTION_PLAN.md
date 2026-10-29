@@ -105,8 +105,12 @@ speed, demo behaviour, or existing activity history.
   message text, which is localised: on a non-English Windows it never matched a
   folder that really had been deleted, and any unrelated error containing "not a
   directory" cleared it regardless. open_workspace now returns a code beside the
-  message, derived from the underlying io::ErrorKind, and the frontend reads the
-  code instead of the wording.
+  message, and the frontend reads the code instead of the wording.
+- That code still trusted ErrorKind::NotFound, but Windows reports a disconnected
+  share as NotFound too (errors 3, 53 and 67), so an offline NAS still looked
+  like a deleted folder. open_failure now calls a folder missing only when its
+  parent is reachable, and always retries the raw network codes: a deleted
+  workspace leaves its parent behind, an unreachable share does not.
 - A dead error path: the failure message from saveWorkspacePath was overwritten by
   the success status one line later. The two are now composed into one status.
 - npm test failed on master. scripts/check-version.mjs matched
@@ -117,6 +121,10 @@ speed, demo behaviour, or existing activity history.
 - No workflow ran any test: both existing workflows only built while the PR
   template asked contributors to confirm the suites by hand. Added a Test
   workflow on pull requests, pushes to master and manual dispatch.
+- The Test workflow ran `npm test` but never type-checked. `node --test` strips
+  type annotations instead of checking them, so a type error could merge green.
+  The frontend job now runs `npx tsc --noEmit` against the same tsconfig.json the
+  build uses.
 - The new CI caught a bug in the new licence check on its first run.
   scripts/check-licenses.mjs read node_modules/dictionary-en/LICENSE while the
   package ships `license`. That resolved on the case-insensitive filesystem it

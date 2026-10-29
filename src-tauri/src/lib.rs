@@ -161,6 +161,34 @@ impl WorkspaceOpenError {
     }
 }
 
+/// Decides what a failed `fs::canonicalize` means for the remembered folder.
+///
+/// `ErrorKind::NotFound` alone cannot tell "the writer deleted this folder"
+/// from "the drive holding it is unreachable". Windows reports a disconnected
+/// share as `NotFound` too, through error 53 (`ERROR_BAD_NETPATH`), 67
+/// (`ERROR_INVALID_NAME`) and 3 (`ERROR_PATH_NOT_FOUND`). Treating all of
+/// those as `folder_missing` would make Wrava forget the workspace — and its
+/// activity history — every time a NAS slept or a mapped drive was not yet
+/// mounted. So call the folder missing only when its parent is still
+/// reachable: deleting a workspace leaves the parent behind, while an
+/// unreachable share takes the parent with it.
+fn open_failure(path: &Path, error: std::io::Error) -> WorkspaceOpenError {
+    if error.kind() != std::io::ErrorKind::NotFound {
+        return WorkspaceOpenError::failed(display_error(error));
+    }
+    // The raw codes a network location produces. Checked before the parent
+    // heuristic because a share can be reachable enough to resolve its own
+    // name while still refusing to open the folder beneath it.
+    if matches!(error.raw_os_error(), Some(53) | Some(67)) {
+        return WorkspaceOpenError::failed(display_error(error));
+    }
+    if path.parent().is_some_and(Path::is_dir) {
+        WorkspaceOpenError::missing(display_error(error))
+    } else {
+        WorkspaceOpenError::failed(display_error(error))
+    }
+}
+
 #[tauri::command]
 fn open_workspace(
     app: tauri::AppHandle,
@@ -170,13 +198,11 @@ fn open_workspace(
     // Only the folder itself being absent is `folder_missing`. Every other
     // failure — a disconnected drive, a sync client holding a lock, a database
     // error — is `workspace_open_failed`, because the frontend forgets the
-    // remembered folder on the first and retries the second. Deciding that here,
-    // from the actual io::ErrorKind, keeps the frontend from having to recognise
-    // an operating system's message wording, which is localised.
-    let root = fs::canonicalize(&path).map_err(|error| match error.kind() {
-        std::io::ErrorKind::NotFound => WorkspaceOpenError::missing(display_error(error)),
-        _ => WorkspaceOpenError::failed(display_error(error)),
-    })?;
+    // remembered folder on the first and retries the second. `open_failure`
+    // draws that line from the actual io::Error plus the folder's parent, which
+    // keeps the frontend from having to recognise an operating system's message
+    // wording, which is localised.
+    let root = fs::canonicalize(&path).map_err(|error| open_failure(Path::new(&path), error))?;
     if !root.is_dir() {
         return Err(WorkspaceOpenError::missing(
             "The selected workspace is not a folder.",
@@ -2521,6 +2547,67 @@ mod tests {
         assert!(
             with_backup.contains(&backup.display().to_string()),
             "the recovery copy must be named exactly: {with_backup}"
+        );
+    }
+
+    #[test]
+    fn forgets_a_workspace_whose_folder_was_deleted() {
+        let directory = tempfile::tempdir().expect("temporary workspace");
+        let deleted = directory.path().join("deleted-workspace");
+        let error = fs::canonicalize(&deleted).expect_err("the folder is gone");
+
+        assert_eq!(open_failure(&deleted, error).code, "folder_missing");
+    }
+
+    #[test]
+    fn keeps_a_workspace_whose_parent_is_unreachable() {
+        // An unmounted share or removable drive takes the whole chain with it,
+        // so the parent is missing too. That is a retry next launch, not a
+        // reason to forget where the writer writes.
+        let directory = tempfile::tempdir().expect("temporary workspace");
+        let unreachable = directory.path().join("unmounted-drive").join("Writing");
+        let error = fs::canonicalize(&unreachable).expect_err("the parent is gone");
+
+        assert_eq!(
+            open_failure(&unreachable, error).code,
+            "workspace_open_failed"
+        );
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn keeps_a_workspace_on_a_path_windows_calls_a_bad_network_path() {
+        // Windows maps these raw codes onto NotFound, so a parent that still
+        // resolves must not be enough to forget the folder.
+        let directory = tempfile::tempdir().expect("temporary workspace");
+        let workspace = directory.path().join("Writing");
+        fs::create_dir_all(&workspace).unwrap();
+
+        for code in [53, 67] {
+            let error = std::io::Error::from_raw_os_error(code);
+            assert_eq!(
+                error.kind(),
+                std::io::ErrorKind::NotFound,
+                "error {code} must surface as NotFound for this guard to matter"
+            );
+            assert_eq!(
+                open_failure(&workspace, error).code,
+                "workspace_open_failed",
+                "error {code} means the share is unreachable, not that the folder was deleted"
+            );
+        }
+    }
+
+    #[test]
+    fn retries_every_other_way_a_workspace_can_fail_to_open() {
+        let directory = tempfile::tempdir().expect("temporary workspace");
+        let workspace = directory.path().join("Writing");
+        let error = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+
+        assert_eq!(
+            open_failure(&workspace, error).code,
+            "workspace_open_failed",
+            "a locked or unreadable folder is retried, never forgotten"
         );
     }
 
