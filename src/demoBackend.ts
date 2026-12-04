@@ -14,7 +14,7 @@ import type {
   WorkspaceView,
 } from "./types";
 import { computeBigrams } from "./bigrams";
-import { documentFilename, splitMarkdownDocument, titleMarkdown } from "./documentIdentity";
+import { documentFilename, emotionFrontMatterLines, readEmotionFrontMatter, splitMarkdownDocument, titleMarkdown } from "./documentIdentity";
 import { normalizeSearchQuery, shouldSearchContent } from "./documentSearch";
 import { computeStreaks } from "./writingStreaks";
 
@@ -37,10 +37,10 @@ type DemoDayHistory = {
 
 const HISTORY_DAYS = 84;
 
-function frontMatter(content: string): { tags: string[]; emotion?: string; emotionReason?: string; body: string } {
+function frontMatter(content: string): { tags: string[]; emotion: string[]; emotionReason?: string; body: string } {
   const match = content.match(/^(---\r?\n)([\s\S]*?)(\r?\n---\r?\n)([\s\S]*)$/);
   if (!match) {
-    return { tags: [], body: content };
+    return { tags: [], emotion: [], body: content };
   }
   const [, , yaml, , body] = match;
   const lines = yaml.split(/\r?\n/);
@@ -54,26 +54,16 @@ function frontMatter(content: string): { tags: string[]; emotion?: string; emoti
       .map((tag) => tag.trim())
       .filter(Boolean);
   }
-  const read = (key: string): string | undefined => {
-    const line = lines.find((candidate) => candidate.trim().startsWith(`${key}:`));
-    if (!line) return undefined;
-    const value = line.slice(line.indexOf(":") + 1).trim().replace(/^["']|["']$/g, "");
-    return value || undefined;
-  };
-  return { tags, emotion: read("emotion"), emotionReason: read("emotion_reason"), body };
+  const { emotion, emotionReason } = readEmotionFrontMatter(yaml);
+  return { tags, emotion, emotionReason, body };
 }
 
-function withMetadata(content: string, tags: string[], emotion?: string, emotionReason?: string): string {
+function withMetadata(content: string, tags: string[], emotion: string[] = [], emotionReason?: string): string {
   const { body } = frontMatter(content);
   const cleanBody = body.replace(/^\r?\n/, "");
-  const trimmedEmotion = emotion?.trim();
-  const trimmedReason = trimmedEmotion ? emotionReason?.trim() : undefined;
   const lines: string[] = [];
   if (tags.length > 0) lines.push(`tags: [${tags.join(", ")}]`);
-  if (trimmedEmotion) {
-    lines.push(`emotion: ${trimmedEmotion}`);
-    if (trimmedReason) lines.push(`emotion_reason: ${trimmedReason}`);
-  }
+  lines.push(...emotionFrontMatterLines(emotion, emotionReason));
   if (lines.length === 0) {
     return cleanBody;
   }
@@ -231,7 +221,7 @@ class DemoStore {
     return { path, content: doc.content, wordCount: countWords(doc.content), tags, emotion, emotionReason };
   }
 
-  save(path: string, content: string, tags: string[], emotion?: string, emotionReason?: string): DocumentResult {
+  save(path: string, content: string, tags: string[], emotion: string[] = [], emotionReason?: string): DocumentResult {
     const doc = this.documents.get(path);
     if (!doc) throw new Error(`Document not found: ${path}`);
     const nextContent = withMetadata(content, tags, emotion, emotionReason);
@@ -364,7 +354,7 @@ export function demoReadDocument(path: string): DocumentView {
   return store.read(path);
 }
 
-export function demoSaveDocument(path: string, content: string, tags: string[], emotion?: string, emotionReason?: string): DocumentResult {
+export function demoSaveDocument(path: string, content: string, tags: string[], emotion: string[] = [], emotionReason?: string): DocumentResult {
   return store.save(path, content, tags, emotion, emotionReason);
 }
 

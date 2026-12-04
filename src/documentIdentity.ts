@@ -3,8 +3,10 @@ import type { FilenamePreferences } from "./settings";
 
 export const MAX_GENERATED_FILENAME_LENGTH = 80;
 
-// Recognized emotional check-in fields stored in YAML front matter.
-export type EmotionalCheckIn = { emotion?: string; emotionReason?: string };
+// Recognized emotional check-in fields stored in YAML front matter. A check-in
+// may hold several feelings under the same `emotion:` key, which keeps the
+// single-value documents written by 0.1.3 readable and round-trippable.
+export type EmotionalCheckIn = { emotion: string[]; emotionReason?: string };
 
 // Emotions offered by the emotional check-in picker (Apple Journal style).
 export const EMOTIONS: string[] = [
@@ -18,7 +20,60 @@ export const EMOTIONS: string[] = [
   "stressed",
   "creative",
   "motivated",
+  "content",
 ];
+
+// Accepts the scalar (`emotion: happy`), comma-separated (`emotion: happy, tired`)
+// and inline-list (`emotion: [happy, tired]`) forms, as well as the arrays the
+// backends now return. Unknown values are kept so an existing document's check-in
+// is never silently dropped when it is opened and saved again.
+export function normalizeEmotions(values: string | string[] | null | undefined): string[] {
+  const items = Array.isArray(values) ? values : values == null ? [] : [values];
+  const result: string[] = [];
+  for (const item of items) {
+    const raw = String(item).trim().replace(/^\[/, "").replace(/\]$/, "");
+    for (const part of raw.split(",")) {
+      const value = part.trim().replace(/^["']|["']$/g, "");
+      if (value && !result.includes(value)) result.push(value);
+    }
+  }
+  return result;
+}
+
+// A single feeling stays a plain scalar — exactly the 0.1.3 format — while
+// several are written as an inline YAML list, like `tags:`.
+export function formatEmotionList(values: string[]): string {
+  const normalized = normalizeEmotions(values);
+  if (normalized.length === 0) return "";
+  return normalized.length === 1 ? normalized[0] : `[${normalized.join(", ")}]`;
+}
+
+export function sameEmotions(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
+// The in-browser backend stores metadata as plain inline YAML. Keeping its
+// emotion handling here means the demo and the file format share one reader
+// and writer, and both can be tested without a Tauri runtime.
+export function readEmotionFrontMatter(frontMatter: string): EmotionalCheckIn {
+  const lines = frontMatter.split(/\r?\n/);
+  const emotionLine = lines.find((line) => line.trim().startsWith("emotion:"));
+  const reasonLine = lines.find((line) => line.trim().startsWith("emotion_reason:"));
+  const reasonValue = reasonLine?.slice(reasonLine.indexOf(":") + 1).trim().replace(/^["']|["']$/g, "");
+  return {
+    emotion: emotionLine ? normalizeEmotions(emotionLine.slice(emotionLine.indexOf(":") + 1)) : [],
+    emotionReason: reasonValue || undefined,
+  };
+}
+
+export function emotionFrontMatterLines(emotions: string[], reason?: string): string[] {
+  const normalized = normalizeEmotions(emotions);
+  if (normalized.length === 0) return [];
+  const lines = [`emotion: ${formatEmotionList(normalized)}`];
+  const trimmedReason = reason?.trim();
+  if (trimmedReason) lines.push(`emotion_reason: ${trimmedReason}`);
+  return lines;
+}
 
 export function documentFilename(name: string) {
   const stem = name.trim().replace(/\.md$/i, "").trim();

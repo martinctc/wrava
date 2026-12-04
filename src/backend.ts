@@ -94,7 +94,7 @@ export async function saveDocument(
   path: string,
   content: string,
   tags: string[],
-  emotion?: string,
+  emotion?: string[],
   emotionReason?: string,
 ): Promise<DocumentResult> {
   if (isDemoMode()) return demoSaveDocument(path, content, tags, emotion, emotionReason);

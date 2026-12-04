@@ -28,7 +28,7 @@ export type DocumentView = {
   content: string;
   wordCount: number;
   tags: string[];
-  emotion?: string;
+  emotion?: string[];
   emotionReason?: string;
 };
 

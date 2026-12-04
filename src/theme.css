@@ -40,7 +40,7 @@
   border-color: var(--dark-border);
 }
 
-[data-theme="dark"] :is(.sidebar, .formatting-bar, .tag-editor, .tag-row) {
+[data-theme="dark"] :is(.sidebar, .formatting-bar, .tag-editor, .emotion-editor, .tag-row) {
   background: #252c25;
   border-color: var(--dark-border);
 }
@@ -51,7 +51,7 @@
   border-color: var(--dark-border);
 }
 
-[data-theme="dark"] :is(input, .document-search input, .tag-editor input, .rename-controls input, .file-name-input input) {
+[data-theme="dark"] :is(input, .document-search input, .tag-editor input, .emotion-editor input, .rename-controls input, .file-name-input input) {
   color: #e2e7df;
   background: var(--dark-editor);
   border-color: var(--dark-border);
@@ -65,7 +65,7 @@
   .brand span, .page-tabs button, .metric-strip-compact, .metric-card > span,
   .metric-card .document-count, .workspace-path, .file-button, .file-icon,
   .empty-sidebar, .eyebrow, .icon-button, .rename-extension, .rename-hint,
-  .formatting-bar button, .tag-editor label, .tag-save-state, .statusbar,
+  .formatting-bar button, .tag-editor label, .emotion-label, .tag-save-state, .statusbar,
   .new-document-modal > p:not(.eyebrow), .new-document-modal label,
   .file-name-input span, .analytics-heading > div > p:last-child, .summary-card > span,
   .summary-card small, .card-heading p, .chart-legend, .consistency-note,
@@ -74,6 +74,28 @@
   .more-activity summary span
 ) {
   color: var(--dark-muted);
+}
+
+[data-theme="dark"] .emotion-chip {
+  color: var(--dark-muted);
+  background: var(--dark-editor);
+  border-color: var(--dark-border);
+}
+
+[data-theme="dark"] .emotion-chip:hover {
+  color: #e2e7df;
+  border-color: var(--dark-accent);
+}
+
+[data-theme="dark"] .emotion-chip.selected {
+  color: #e2e7df;
+  background: #344335;
+  border-color: var(--dark-accent);
+}
+
+[data-theme="dark"] .emotion-editor input:disabled {
+  color: var(--dark-muted);
+  background: #252c25;
 }
 
 [data-theme="dark"] .welcome-panel > p:not(.eyebrow) {

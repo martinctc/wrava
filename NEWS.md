@@ -23,6 +23,10 @@ core feature set is still settling.
   note; both are saved as `emotion` and `emotion_reason` in the document's front
   matter, alongside its tags. Existing documents are unaffected until you pick a
   mood, and choosing "No check-in" clears it again.
+- The emotional check-in accepts several feelings per session: click the feeling
+  chips on and off instead of picking one from a dropdown. "Content" joins the
+  list, the picker follows the active light or dark theme, and documents carrying
+  an older single `emotion:` value keep reading and round-tripping unchanged.
 - An editor font control in Settings (Settings → Writing) to switch both editors
   between the system default, a serif, and a monospace face. The live preview
   shows the chosen font at the current text size.

@@ -6,7 +6,7 @@ import { isolateHistory } from "@codemirror/commands";
 import { Crepe } from "@milkdown/crepe";
 import { editorViewCtx, parserCtx } from "@milkdown/kit/core";
 import { closeHistory } from "@milkdown/kit/prose/history";
-import { EMOTIONS, joinMarkdownBody, suggestedFilename, splitMarkdownDocument, writingTitle, withWritingTitle } from "./documentIdentity";
+import { EMOTIONS, joinMarkdownBody, normalizeEmotions, sameEmotions, suggestedFilename, splitMarkdownDocument, writingTitle, withWritingTitle } from "./documentIdentity";
 import {
   DOCUMENT_SEARCH_DEBOUNCE_MS,
   filterDocuments,
@@ -77,7 +77,7 @@ function App() {
   const [content, setContent] = useState("");
   const [savedContent, setSavedContent] = useState("");
   const [tagInput, setTagInput] = useState("");
-  const [emotionInput, setEmotionInput] = useState("");
+  const [selectedEmotions, setSelectedEmotions] = useState<string[]>([]);
   const [emotionReasonInput, setEmotionReasonInput] = useState("");
   const [documentSearch, setDocumentSearch] = useState("");
   // The documents the backend found by content, and the query that produced
@@ -101,8 +101,8 @@ function App() {
   const [restoreFailed, setRestoreFailed] = useState(false);
   const saving = useRef(false);
   const [saveError, setSaveError] = useState("");
-  const draftRef = useRef({ document, content, tagInput, editorMode, emotionInput, emotionReasonInput });
-  draftRef.current = { document, content, tagInput, editorMode, emotionInput, emotionReasonInput };
+  const draftRef = useRef({ document, content, tagInput, editorMode, selectedEmotions, emotionReasonInput });
+  draftRef.current = { document, content, tagInput, editorMode, selectedEmotions, emotionReasonInput };
   const [status, setStatus] = useState(loadedSettings.error ?? "Choose a folder to begin tracking your writing.");
   const title = useMemo(() => writingTitle(content), [content]);
 
@@ -247,7 +247,7 @@ function App() {
       setContent("");
       setSavedContent("");
       setTagInput("");
-      setEmotionInput("");
+      setSelectedEmotions([]);
       setEmotionReasonInput("");
       setDocumentSearch("");
       setFocusMode(false);
@@ -275,7 +275,7 @@ function App() {
     setContent("");
     setSavedContent("");
     setTagInput("");
-    setEmotionInput("");
+    setSelectedEmotions([]);
     setEmotionReasonInput("");
     setDocumentSearch("");
     setFocusMode(false);
@@ -338,7 +338,7 @@ function App() {
     setContent(next.content);
     setSavedContent(next.content);
     setTagInput(next.tags.join(", "));
-    setEmotionInput(next.emotion ?? "");
+    setSelectedEmotions(normalizeEmotions(next.emotion));
     setEmotionReasonInput(next.emotionReason ?? "");
     setRichEditorVersion((version) => version + 1);
     setStatus(`${next.wordCount.toLocaleString()} words`);
@@ -349,18 +349,18 @@ function App() {
     const submitted = currentContent();
     if (submitted === savedContent && !tagsChanged && !emotionChanged) return;
     const submittedTags = tagInput;
-    const submittedEmotion = parsedEmotion;
+    const submittedEmotions = parsedEmotions;
     const submittedEmotionReason = parsedEmotionReason;
     // The snapshot comparison uses the raw inputs, exactly as tags do, so an
     // edit typed while the save ran is still detected. The parsed values above
     // are what the backend receives.
-    const submittedEmotionInput = emotionInput;
+    const submittedEmotionsSnapshot = selectedEmotions;
     const submittedEmotionReasonInput = emotionReasonInput;
     const path = document.path;
     saving.current = true;
     setSaveError("");
     try {
-      const saved = await run(() => backendSaveDocument(path, submitted, parsedTags, submittedEmotion, submittedEmotionReason));
+      const saved = await run(() => backendSaveDocument(path, submitted, parsedTags, submittedEmotions, submittedEmotionReason));
       const latest = draftRef.current;
       if (latest.document?.path !== path) return;
       const latestContent = latest.editorMode === "rich" && richEditorRef.current
@@ -368,7 +368,7 @@ function App() {
         : latest.content;
       // A save acknowledges its snapshot, never edits typed while it was running.
       const unchanged = latestContent === submitted && latest.tagInput === submittedTags
-        && latest.emotionInput === submittedEmotionInput
+        && sameEmotions(latest.selectedEmotions, submittedEmotionsSnapshot)
         && latest.emotionReasonInput === submittedEmotionReasonInput;
       setWorkspace(saved.workspace);
       setDocument(saved.document);
@@ -413,7 +413,7 @@ function App() {
     setContent(result.document.content);
     setSavedContent(result.document.content);
     setTagInput(result.document.tags.join(", "));
-    setEmotionInput(result.document.emotion ?? "");
+    setSelectedEmotions(normalizeEmotions(result.document.emotion));
     setEmotionReasonInput(result.document.emotionReason ?? "");
     setDocumentName("");
     setNewTitle("");
@@ -440,7 +440,7 @@ function App() {
       setContent(refreshed.content);
       setSavedContent(refreshed.content);
       setTagInput(refreshed.tags.join(", "));
-      setEmotionInput(refreshed.emotion ?? "");
+      setSelectedEmotions(normalizeEmotions(refreshed.emotion));
       setEmotionReasonInput(refreshed.emotionReason ?? "");
       setRichEditorVersion((version) => version + 1);
     }
@@ -566,13 +566,22 @@ function App() {
   const tagsChanged =
     normalizedTagInput.length !== normalizedSavedTags.length
     || normalizedTagInput.some((tag, index) => tag !== normalizedSavedTags[index]);
-  // An emotion is only sent when one is chosen; a reason without an emotion is
-  // dropped, matching the backend, so a stale reason can never linger.
-  const parsedEmotion = EMOTIONS.includes(emotionInput) ? emotionInput : undefined;
-  const parsedEmotionReason = parsedEmotion ? emotionReasonInput.trim() || undefined : undefined;
-  const emotionChanged = parsedEmotion !== (document?.emotion ?? undefined)
+  // A reason without a feeling is dropped, matching the backend, so a stale
+  // reason can never linger. Unknown feelings from older documents are kept in
+  // the selection and round-trip unchanged.
+  const parsedEmotions = normalizeEmotions(selectedEmotions);
+  const parsedEmotionReason = parsedEmotions.length ? emotionReasonInput.trim() || undefined : undefined;
+  const emotionChanged = !sameEmotions(parsedEmotions, normalizeEmotions(document?.emotion))
     || parsedEmotionReason !== (document?.emotionReason ?? undefined);
   const draftChanged = contentChanged || tagsChanged || emotionChanged;
+  // Known feelings plus any legacy value an opened document already carries,
+  // so an unrecognized single `emotion:` is not silently lost on the next save.
+  const emotionOptions = [...new Set([...EMOTIONS, ...parsedEmotions])];
+  function toggleEmotion(emotion: string) {
+    setSelectedEmotions((current) => current.includes(emotion)
+      ? current.filter((item) => item !== emotion)
+      : [...current, emotion]);
+  }
 
   const saveRef = useRef(saveDocument);
   saveRef.current = saveDocument;
@@ -582,7 +591,7 @@ function App() {
       || creatingDocument || page !== "write" || !draftChanged) return;
     const timer = window.setTimeout(() => { void saveRef.current(true); }, 2000);
     return () => window.clearTimeout(timer);
-  }, [settings.autosave, document?.path, content, tagInput, emotionInput, emotionReasonInput, draftChanged,
+  }, [settings.autosave, document?.path, content, tagInput, selectedEmotions, emotionReasonInput, draftChanged,
     busy, saveError, settingsOpen, spellingRequest, creatingDocument, page]);
 
   useEffect(() => {
@@ -828,24 +837,30 @@ function App() {
                 </div>
                 {settings.showEmotionalCheckIn && (
                   <div className="emotion-editor">
-                    <label htmlFor="document-emotion">Feeling</label>
-                    <select
-                      id="document-emotion"
-                      value={emotionInput}
-                      onChange={(event) => setEmotionInput(event.currentTarget.value)}
-                    >
-                      <option value="">No check-in</option>
-                      {EMOTIONS.map((emotion) => (
-                        <option key={emotion} value={emotion}>{emotion}</option>
-                      ))}
-                    </select>
+                    <span className="emotion-label" id="document-emotion-label">Feeling</span>
+                    <div className="emotion-chips" role="group" aria-labelledby="document-emotion-label">
+                      {emotionOptions.map((emotion) => {
+                        const active = selectedEmotions.includes(emotion);
+                        return (
+                          <button
+                            key={emotion}
+                            type="button"
+                            className={active ? "emotion-chip selected" : "emotion-chip"}
+                            aria-pressed={active}
+                            onClick={() => toggleEmotion(emotion)}
+                          >
+                            {emotion}
+                          </button>
+                        );
+                      })}
+                    </div>
                     <input
                       type="text"
                       value={emotionReasonInput}
                       onChange={(event) => setEmotionReasonInput(event.currentTarget.value)}
                       placeholder="What's behind it? (optional)"
                       aria-label="Reason for this feeling"
-                      disabled={!emotionInput}
+                      disabled={selectedEmotions.length === 0}
                     />
                     <span className={emotionChanged ? "tag-save-state changed" : "tag-save-state"}>
                       {emotionChanged ? "Included in next save" : "Saved"}
