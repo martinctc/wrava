@@ -50,7 +50,7 @@ struct DocumentView {
     word_count: usize,
     tags: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    emotion: Option<String>,
+    emotion: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     emotion_reason: Option<String>,
 }
@@ -231,7 +231,7 @@ fn read_document(state: State<AppState>, path: String) -> Result<DocumentView, S
             path,
             word_count: prose_words(&content).len(),
             tags: document_tags(&content),
-            emotion,
+            emotion: (!emotion.is_empty()).then_some(emotion),
             emotion_reason,
             content,
         })
@@ -244,7 +244,7 @@ fn save_document(
     path: String,
     content: String,
     tags: Vec<String>,
-    emotion: Option<String>,
+    emotion: Option<Vec<String>>,
     emotion_reason: Option<String>,
 ) -> Result<CreatedDocumentView, String> {
     with_workspace(&state, |workspace| {
@@ -253,7 +253,7 @@ fn save_document(
         let updated_content = set_document_tags(&content, &tags);
         let updated_content = set_document_emotion(
             &updated_content,
-            emotion.as_deref(),
+            emotion.as_deref().unwrap_or(&[]),
             emotion_reason.as_deref(),
         );
         AtomicFile::new(&full_path, AllowOverwrite)
@@ -267,7 +267,7 @@ fn save_document(
                 path,
                 word_count: prose_words(&updated_content).len(),
                 tags,
-                emotion,
+                emotion: (!emotion.is_empty()).then_some(emotion),
                 emotion_reason,
                 content: updated_content,
             },
@@ -384,7 +384,7 @@ fn rename_document(
                     path: renamed_path,
                     word_count: prose_words(&content).len(),
                     tags: document_tags(&content),
-                    emotion,
+                    emotion: (!emotion.is_empty()).then_some(emotion),
                     emotion_reason,
                     content,
                 }
@@ -1196,30 +1196,64 @@ fn set_document_tags(content: &str, tags: &[String]) -> String {
 }
 
 /// The emotional check-in fields a document carries, read from its front matter.
-/// A document with none of them — the overwhelming majority — returns `(None, None)`,
-/// which is exactly how it behaved before the feature existed.
-fn document_emotion(content: &str) -> (Option<String>, Option<String>) {
+/// A document with none of them — the overwhelming majority — returns an empty
+/// list and no reason, exactly as it behaved before the feature existed. Several
+/// feelings share one `emotion:` key: the 0.1.3 single scalar and comma-separated
+/// values keep working alongside an inline or block YAML list.
+fn document_emotion(content: &str) -> (Vec<String>, Option<String>) {
     let Some((front_matter, _)) = front_matter(content) else {
-        return (None, None);
+        return (Vec::new(), None);
     };
-    let mut emotion = None;
+    let lines = front_matter.lines().collect::<Vec<_>>();
+    let mut emotions: Vec<String> = Vec::new();
     let mut emotion_reason = None;
-    for line in front_matter.lines() {
-        if let Some(value) = line.strip_prefix("emotion:") {
-            emotion = non_empty_yaml_value(value);
-        } else if let Some(value) = line.strip_prefix("emotion_reason:") {
+    let mut index = 0;
+    while index < lines.len() {
+        if let Some(value) = lines[index].strip_prefix("emotion:") {
+            let inline = value.trim();
+            if inline.starts_with('[') && inline.ends_with(']') {
+                add_emotions(&mut emotions, inline[1..inline.len() - 1].split(','));
+            } else if !inline.is_empty() {
+                add_emotions(&mut emotions, inline.split(','));
+            } else {
+                // An empty value followed by indented `- item` lines is a YAML
+                // block list, the same shape `document_tags` accepts.
+                for next in lines.iter().skip(index + 1) {
+                    let trimmed = next.trim();
+                    if let Some(item) = trimmed.strip_prefix("- ") {
+                        add_emotions(&mut emotions, std::iter::once(item));
+                    } else if !trimmed.is_empty()
+                        && !next.starts_with(' ')
+                        && !next.starts_with('\t')
+                    {
+                        break;
+                    }
+                }
+            }
+        } else if let Some(value) = lines[index].strip_prefix("emotion_reason:") {
             emotion_reason = non_empty_yaml_value(value);
         }
+        index += 1;
     }
-    (emotion, emotion_reason)
+    (emotions, emotion_reason)
+}
+
+fn add_emotions<'a>(emotions: &mut Vec<String>, values: impl Iterator<Item = &'a str>) {
+    for value in values.map(clean_yaml_tag) {
+        if !value.is_empty() && !emotions.contains(&value) {
+            emotions.push(value);
+        }
+    }
 }
 
 /// Writes (or clears) the emotional check-in on a document, leaving tags and any
-/// other front matter untouched. An absent emotion clears both fields, so a
-/// reason can never outlive the emotion it describes.
+/// other front matter untouched. An empty selection clears both fields, so a
+/// reason can never outlive the feelings it describes. A single feeling stays a
+/// plain scalar for compatibility with documents written by 0.1.3; several are
+/// written as an inline YAML list like `tags:`.
 fn set_document_emotion(
     content: &str,
-    emotion: Option<&str>,
+    emotions: &[String],
     emotion_reason: Option<&str>,
 ) -> String {
     let newline = if content.contains("\r\n") {
@@ -1227,9 +1261,10 @@ fn set_document_emotion(
     } else {
         "\n"
     };
-    let emotion = emotion.map(str::trim).filter(|value| !value.is_empty());
-    // A reason is only meaningful alongside an emotion.
-    let emotion_reason = if emotion.is_some() {
+    let mut normalized: Vec<String> = Vec::new();
+    add_emotions(&mut normalized, emotions.iter().map(String::as_str));
+    // A reason is only meaningful alongside a feeling.
+    let emotion_reason = if !normalized.is_empty() {
         emotion_reason
             .map(str::trim)
             .filter(|value| !value.is_empty())
@@ -1238,8 +1273,17 @@ fn set_document_emotion(
     };
 
     let mut block = Vec::new();
-    if let Some(emotion) = emotion {
-        block.push(format!("emotion: {}", yaml_tag(emotion)));
+    if !normalized.is_empty() {
+        if normalized.len() == 1 {
+            block.push(format!("emotion: {}", yaml_tag(&normalized[0])));
+        } else {
+            let values = normalized
+                .iter()
+                .map(|value| yaml_tag(value))
+                .collect::<Vec<_>>()
+                .join(", ");
+            block.push(format!("emotion: [{values}]"));
+        }
         if let Some(reason) = emotion_reason {
             block.push(format!("emotion_reason: {}", yaml_tag(reason)));
         }
@@ -1257,6 +1301,16 @@ fn set_document_emotion(
                     output.extend(block.iter().cloned());
                 }
                 index += 1;
+                // Drop the items of an old block list too, or they would be
+                // left behind as stray YAML when the check-in changes.
+                while index < lines.len()
+                    && (lines[index].trim().is_empty()
+                        || lines[index].starts_with(' ')
+                        || lines[index].starts_with('\t')
+                        || lines[index].trim_start().starts_with("- "))
+                {
+                    index += 1;
+                }
             } else {
                 output.push(lines[index].to_string());
                 index += 1;
@@ -1904,48 +1958,115 @@ mod tests {
     #[test]
     fn writes_and_reads_an_emotional_check_in() {
         let content = "---\ntags: [essay]\n---\n# Notes\n";
-        let updated = set_document_emotion(&content, Some("focused"), Some("quiet morning"));
+        let updated = set_document_emotion(
+            &content,
+            &["focused".to_string()],
+            Some("quiet morning"),
+        );
 
         assert_eq!(
             document_emotion(&updated),
-            (
-                Some("focused".to_string()),
-                Some("quiet morning".to_string())
-            )
+            (vec!["focused".to_string()], Some("quiet morning".to_string()))
         );
+        // A single feeling keeps the 0.1.3 scalar format.
+        assert!(updated.contains("emotion: focused"));
+        assert!(!updated.contains("emotion: [focused]"));
         // Tags and body survive the new fields untouched.
         assert_eq!(document_tags(&updated), vec!["essay".to_string()]);
         assert!(updated.contains("# Notes"));
     }
 
     #[test]
+    fn writes_and_reads_several_feelings() {
+        let content = "---\ntags: [essay]\n---\n# Notes\n";
+        let updated = set_document_emotion(
+            &content,
+            &["focused".to_string(), "tired".to_string()],
+            Some("long draft"),
+        );
+
+        assert_eq!(
+            document_emotion(&updated),
+            (
+                vec!["focused".to_string(), "tired".to_string()],
+                Some("long draft".to_string())
+            )
+        );
+        assert!(updated.contains("emotion: [focused, tired]"));
+        assert_eq!(document_tags(&updated), vec!["essay".to_string()]);
+    }
+
+    #[test]
+    fn reads_the_front_matter_shapes_written_by_earlier_versions() {
+        let scalar = "---\nemotion: happy\n---\n# Notes\n";
+        assert_eq!(document_emotion(scalar), (vec!["happy".to_string()], None));
+
+        let comma_separated = "---\nemotion: happy, tired\n---\n# Notes\n";
+        assert_eq!(
+            document_emotion(comma_separated),
+            (vec!["happy".to_string(), "tired".to_string()], None)
+        );
+
+        let inline_list = "---\nemotion: [happy, tired]\n---\n# Notes\n";
+        assert_eq!(
+            document_emotion(inline_list),
+            (vec!["happy".to_string(), "tired".to_string()], None)
+        );
+
+        let block_list = "---\nemotion:\n  - happy\n  - tired\n---\n# Notes\n";
+        assert_eq!(
+            document_emotion(block_list),
+            (vec!["happy".to_string(), "tired".to_string()], None)
+        );
+    }
+
+    #[test]
+    fn round_trips_a_legacy_single_emotion_without_rewriting_it() {
+        let content = "---\nemotion: happy\nemotion_reason: sunny\n---\n# Notes\n";
+        let updated = set_document_emotion(
+            &content,
+            &["happy".to_string()],
+            Some("sunny"),
+        );
+        assert_eq!(
+            document_emotion(&updated),
+            (vec!["happy".to_string()], Some("sunny".to_string()))
+        );
+        assert!(updated.contains("emotion: happy\n"));
+    }
+
+    #[test]
     fn clears_the_check_in_when_no_emotion_is_given() {
         let content = "---\ntags: [essay]\nemotion: happy\nemotion_reason: sunny\n---\n# Notes\n";
-        let updated = set_document_emotion(&content, None, None);
+        let updated = set_document_emotion(&content, &[], None);
 
-        assert_eq!(document_emotion(&updated), (None, None));
+        assert_eq!(document_emotion(&updated), (Vec::new(), None));
         assert_eq!(document_tags(&updated), vec!["essay".to_string()]);
     }
 
     #[test]
     fn drops_a_reason_without_an_emotion() {
-        // A reason with no emotion is not written, so a stale one can never be
+        // A reason with no feeling is not written, so a stale one can never be
         // left behind for the analytics or a future reader to misinterpret.
         let content = "---\nemotion: happy\nemotion_reason: sunny\n---\n# Notes\n";
-        let updated = set_document_emotion(&content, None, Some("orphaned"));
+        let updated = set_document_emotion(&content, &[], Some("orphaned"));
 
-        assert_eq!(document_emotion(&updated), (None, None));
+        assert_eq!(document_emotion(&updated), (Vec::new(), None));
     }
 
     #[test]
     fn updates_an_existing_check_in_in_place() {
         let content = "---\nemotion: happy\nemotion_reason: sunny\ntags: [essay]\n---\n# Notes\n";
-        let updated = set_document_emotion(&content, Some("tired"), None);
+        let updated = set_document_emotion(
+            &content,
+            &["focused".to_string(), "tired".to_string()],
+            None,
+        );
 
         assert_eq!(
             document_emotion(&updated),
-            (Some("tired".to_string()), None),
-            "the emotion is replaced and the now-absent reason is cleared"
+            (vec!["focused".to_string(), "tired".to_string()], None),
+            "the feelings are replaced and the now-absent reason is cleared"
         );
         assert_eq!(document_tags(&updated), vec!["essay".to_string()]);
         assert_eq!(
@@ -1956,20 +2077,38 @@ mod tests {
     }
 
     #[test]
+    fn replaces_an_old_block_list_without_leaving_its_items_behind() {
+        let content = "---\nemotion:\n  - happy\n  - tired\nemotion_reason: sunny\ntags: [essay]\n---\n# Notes\n";
+        let updated = set_document_emotion(&content, &["calm".to_string()], None);
+
+        assert_eq!(
+            document_emotion(&updated),
+            (vec!["calm".to_string()], None)
+        );
+        assert!(!updated.contains("- happy"));
+        assert!(!updated.contains("- tired"));
+        assert_eq!(document_tags(&updated), vec!["essay".to_string()]);
+    }
+
+    #[test]
     fn leaves_a_document_without_a_check_in_whole() {
         let content = "# Notes\n\nJust prose, no front matter.\n";
-        assert_eq!(set_document_emotion(content, None, None), content);
+        assert_eq!(set_document_emotion(content, &[], None), content);
     }
 
     #[test]
     fn adds_a_check_in_to_a_document_without_front_matter() {
         let content = "# Notes\n";
-        let updated = set_document_emotion(content, Some("inspired"), Some("a good idea"));
+        let updated = set_document_emotion(
+            content,
+            &["inspired".to_string()],
+            Some("a good idea"),
+        );
 
         assert_eq!(
             document_emotion(&updated),
             (
-                Some("inspired".to_string()),
+                vec!["inspired".to_string()],
                 Some("a good idea".to_string())
             )
         );
