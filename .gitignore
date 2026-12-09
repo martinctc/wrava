@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local drafts / plans (not for commit)
+DRAFT_*.md
