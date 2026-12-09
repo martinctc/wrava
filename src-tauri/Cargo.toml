@@ -1,6 +1,6 @@
 [package]
 name = "wrava"
-version = "0.1.3"
+version = "0.1.4"
 description = "A local-first writing editor and activity tracker"
 authors = ["Wrava contributors"]
 edition = "2021"
