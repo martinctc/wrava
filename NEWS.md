@@ -4,6 +4,15 @@ This file tracks user-facing changes. Wrava follows [Semantic
 Versioning](https://semver.org/); the version stays below `1.0.0` while the
 core feature set is still settling.
 
+## 0.1.4 - 2026-12-09
+
+### Fixed
+
+- An offline network drive no longer makes Wrava forget the last writing folder.
+  Windows reports an unreachable share as a missing path, so the folder was
+  treated as deleted; Wrava now forgets a folder only when its parent is still
+  reachable.
+
 ## 0.1.3 - 2026-11-19
 
 ### Added
@@ -55,10 +64,6 @@ core feature set is still settling.
   trailing newline, could write the file back without its front matter. The
   tags were then missing from the sidebar and the analytics. Existing documents
   are repaired the next time they are saved.
-- An offline network drive no longer makes Wrava forget the last writing folder.
-  Windows reports an unreachable share as a missing path, so the folder was
-  treated as deleted; Wrava now forgets a folder only when its parent is still
-  reachable.
 
 ## 0.1.1 - 2026-09-27
 
