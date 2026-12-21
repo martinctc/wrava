@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  CORE_EMOTIONS,
   EMOTIONS,
+  EMOTION_GROUPS,
+  collapsedEmotions,
   emotionFrontMatterLines,
   formatEmotionList,
   normalizeEmotions,
@@ -12,6 +15,38 @@ import {
 test("offers 'content' alongside the original feelings", () => {
   assert.ok(EMOTIONS.includes("content"));
   for (const emotion of ["happy", "sad", "focused", "anxious", "inspired", "tired", "grateful", "stressed", "creative", "motivated"]) {
+    assert.ok(EMOTIONS.includes(emotion));
+  }
+});
+
+test("keeps the original eleven feelings as the collapsed default", () => {
+  assert.deepEqual(CORE_EMOTIONS, [
+    "happy", "sad", "focused", "anxious", "inspired", "tired",
+    "grateful", "stressed", "creative", "motivated", "content",
+  ]);
+  assert.deepEqual(collapsedEmotions([]), CORE_EMOTIONS);
+  // A selection lives after the core eleven, never instead of them.
+  assert.deepEqual(collapsedEmotions(["hopeful"]), [...CORE_EMOTIONS, "hopeful"]);
+  assert.equal(collapsedEmotions(["hopeful"]).length, 12);
+});
+
+test("offers fifty unique feelings in six disjoint groups", () => {
+  assert.equal(EMOTIONS.length, 50);
+  assert.equal(new Set(EMOTIONS).size, 50);
+  assert.equal(EMOTION_GROUPS.length, 6);
+  const grouped = EMOTION_GROUPS.flatMap((group) => group.emotions);
+  assert.equal(grouped.length, 50);
+  assert.equal(new Set(grouped).size, 50, "a feeling belongs to exactly one group");
+  assert.deepEqual([...grouped].sort(), [...EMOTIONS].sort(), "the groups partition the vocabulary");
+  for (const group of EMOTION_GROUPS) {
+    assert.ok(group.emotions.length > 0, `${group.label} is not empty`);
+  }
+});
+
+test("round-trips feelings from the expanded vocabulary", () => {
+  assert.deepEqual(normalizeEmotions("hopeful, frustrated"), ["hopeful", "frustrated"]);
+  assert.deepEqual(normalizeEmotions("[melancholy, wistful]"), ["melancholy", "wistful"]);
+  for (const emotion of ["curious", "overwhelmed", "nostalgic", "relieved", "angry", "playful"]) {
     assert.ok(EMOTIONS.includes(emotion));
   }
 });

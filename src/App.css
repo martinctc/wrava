@@ -998,7 +998,10 @@ button:disabled {
   right: 0;
   z-index: 25;
   width: min(430px, calc(100vw - 32px));
-  overflow: hidden;
+  /* Viewport guard: tags plus the expanded feeling list can never push the
+     popover past the bottom of the window; it scrolls instead. */
+  max-height: calc(100vh - 72px);
+  overflow-y: auto;
   border: 1px solid #d8d7cf;
   border-radius: 12px;
   background: #fbfaf6;
@@ -1225,6 +1228,50 @@ button:disabled {
 }
 
 .emotion-chip:focus-visible { box-shadow: 0 0 0 2px rgba(86, 126, 95, 0.25); }
+
+.emotion-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.emotion-group-label {
+  flex-basis: 100%;
+  margin-top: 5px;
+  color: #81867d;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.emotion-group-label:first-child { margin-top: 0; }
+
+/* Backstop: the expanded list scrolls inside its cell instead of growing the
+   document header (or the meta popover) without bound. */
+.emotion-picker.expanded .emotion-chips {
+  max-height: 232px;
+  overflow-y: auto;
+  padding-right: 3px;
+}
+
+.emotion-more {
+  align-self: flex-start;
+  padding: 3px 10px;
+  border: 1px solid #dcddd6;
+  border-radius: 999px;
+  outline: 0;
+  color: #62806a;
+  background: transparent;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.emotion-more:hover { color: #3c413b; border-color: #6e9075; }
+
+.emotion-more:focus-visible { box-shadow: 0 0 0 2px rgba(86, 126, 95, 0.25); }
 
 .emotion-editor input {
   min-width: 0;

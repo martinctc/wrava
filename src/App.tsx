@@ -6,7 +6,8 @@ import { isolateHistory } from "@codemirror/commands";
 import { Crepe } from "@milkdown/crepe";
 import { editorViewCtx, parserCtx } from "@milkdown/kit/core";
 import { closeHistory } from "@milkdown/kit/prose/history";
-import { EMOTIONS, joinMarkdownBody, normalizeEmotions, sameEmotions, suggestedFilename, splitMarkdownDocument, writingTitle, withWritingTitle } from "./documentIdentity";
+import { joinMarkdownBody, normalizeEmotions, sameEmotions, suggestedFilename, splitMarkdownDocument, writingTitle, withWritingTitle } from "./documentIdentity";
+import { EmotionPicker } from "./EmotionPicker";
 import {
   DOCUMENT_SEARCH_DEBOUNCE_MS,
   filterDocuments,
@@ -575,9 +576,6 @@ function App() {
   const emotionChanged = !sameEmotions(parsedEmotions, normalizeEmotions(document?.emotion))
     || parsedEmotionReason !== (document?.emotionReason ?? undefined);
   const draftChanged = contentChanged || tagsChanged || emotionChanged;
-  // Known feelings plus any legacy value an opened document already carries,
-  // so an unrecognized single `emotion:` is not silently lost on the next save.
-  const emotionOptions = [...new Set([...EMOTIONS, ...parsedEmotions])];
   function toggleEmotion(emotion: string) {
     setSelectedEmotions((current) => current.includes(emotion)
       ? current.filter((item) => item !== emotion)
@@ -620,22 +618,7 @@ function App() {
   const emotionEditor = settings.showEmotionalCheckIn ? (
     <div className="emotion-editor">
       <span className="emotion-label" id="document-emotion-label">Feeling</span>
-      <div className="emotion-chips" role="group" aria-labelledby="document-emotion-label">
-        {emotionOptions.map((emotion) => {
-          const active = selectedEmotions.includes(emotion);
-          return (
-            <button
-              key={emotion}
-              type="button"
-              className={active ? "emotion-chip selected" : "emotion-chip"}
-              aria-pressed={active}
-              onClick={() => toggleEmotion(emotion)}
-            >
-              {emotion}
-            </button>
-          );
-        })}
-      </div>
+      <EmotionPicker selected={selectedEmotions} onToggle={toggleEmotion} />
       <input
         type="text"
         value={emotionReasonInput}

@@ -4,6 +4,12 @@ This file tracks user-facing changes. Wrava follows [Semantic
 Versioning](https://semver.org/); the version stays below `1.0.0` while the
 core feature set is still settling.
 
+## Unreleased
+
+### Changed
+
+- The emotional check-in offers fifty feelings in six groups (Bright & joyful, Calm & content, Focused & driven, Warm & connected, Low & heavy, Tense & troubled). The original eleven stay as the collapsed default; a **See more emotions** disclosure reveals the rest, and a selected feeling is always visible. No front-matter change — feelings remain free strings.
+
 ## 0.1.5 - 2026-12-21
 
 ### Changed

@@ -93,6 +93,19 @@
   border-color: var(--dark-accent);
 }
 
+[data-theme="dark"] .emotion-group-label { color: var(--dark-muted); }
+
+[data-theme="dark"] .emotion-more {
+  color: #9db8a1;
+  background: transparent;
+  border-color: var(--dark-border);
+}
+
+[data-theme="dark"] .emotion-more:hover {
+  color: #e2e7df;
+  border-color: var(--dark-accent);
+}
+
 [data-theme="dark"] .emotion-editor input:disabled {
   color: var(--dark-muted);
   background: #252c25;
