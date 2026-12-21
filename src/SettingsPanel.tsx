@@ -66,6 +66,12 @@ export function SettingsPanel({ settings, onSave, onClose }: {
             <option value="light">Light</option>
             <option value="dark">Dark</option>
           </select>
+          <label className="settings-checkbox">
+            <input type="checkbox" checked={draft.compactChrome} onChange={(event) =>
+              setDraft({ ...draft, compactChrome: event.currentTarget.checked })} />
+            Compact headers
+          </label>
+          <p>Use a slimmer top rail and document header so more of the window is writing space. Turn off for the original roomier layout.</p>
         </fieldset>
         <fieldset disabled={saving}>
           <legend>Writing</legend>

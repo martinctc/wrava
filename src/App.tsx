@@ -20,7 +20,7 @@ import { ActivityStrip } from "./ActivityStrip";
 import { AnalyticsPage } from "./AnalyticsPage";
 import { InlineNameEditor } from "./InlineNameEditor";
 import { RichMarkdownEditor } from "./RichMarkdownEditor";
-import { SessionTimer } from "./SessionTimerWidget";
+import { SessionTimer, useSessionTimer } from "./SessionTimerWidget";
 import { SettingsPanel } from "./SettingsPanel";
 import { SpellingMenu } from "./SpellingMenu";
 import { WelcomePanel } from "./WelcomePanel";
@@ -104,6 +104,7 @@ function App() {
   const draftRef = useRef({ document, content, tagInput, editorMode, selectedEmotions, emotionReasonInput });
   draftRef.current = { document, content, tagInput, editorMode, selectedEmotions, emotionReasonInput };
   const [status, setStatus] = useState(loadedSettings.error ?? "Choose a folder to begin tracking your writing.");
+  const sessionTimer = useSessionTimer(setStatus);
   const title = useMemo(() => writingTitle(content), [content]);
 
   useLayoutEffect(() => {
@@ -601,10 +602,58 @@ function App() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [draftChanged]);
 
+  const filename = document ? (document.path.split(/[/\\]/).pop() ?? document.path) : "";
+  const tagEditor = (
+    <div className="tag-editor">
+      <label htmlFor="document-tags">Tags</label>
+      <input
+        id="document-tags"
+        value={tagInput}
+        onChange={(event) => setTagInput(event.currentTarget.value)}
+        placeholder="essay, work, reflection"
+      />
+      <span className={tagsChanged ? "tag-save-state changed" : "tag-save-state"}>
+        {tagsChanged ? "Included in next save" : "Saved"}
+      </span>
+    </div>
+  );
+  const emotionEditor = settings.showEmotionalCheckIn ? (
+    <div className="emotion-editor">
+      <span className="emotion-label" id="document-emotion-label">Feeling</span>
+      <div className="emotion-chips" role="group" aria-labelledby="document-emotion-label">
+        {emotionOptions.map((emotion) => {
+          const active = selectedEmotions.includes(emotion);
+          return (
+            <button
+              key={emotion}
+              type="button"
+              className={active ? "emotion-chip selected" : "emotion-chip"}
+              aria-pressed={active}
+              onClick={() => toggleEmotion(emotion)}
+            >
+              {emotion}
+            </button>
+          );
+        })}
+      </div>
+      <input
+        type="text"
+        value={emotionReasonInput}
+        onChange={(event) => setEmotionReasonInput(event.currentTarget.value)}
+        placeholder="What's behind it? (optional)"
+        aria-label="Reason for this feeling"
+        disabled={selectedEmotions.length === 0}
+      />
+      <span className={emotionChanged ? "tag-save-state changed" : "tag-save-state"}>
+        {emotionChanged ? "Included in next save" : "Saved"}
+      </span>
+    </div>
+  ) : null;
+
   const shellClasses = [
     "app-shell",
     focusMode ? "focus-mode" : "",
-    page === "analytics" || focusMode ? "compact-activity" : "",
+    settings.compactChrome ? "compact-chrome" : "roomy-chrome",
     isDemoMode() && !focusMode ? "has-demo-banner" : "",
   ]
     .filter(Boolean)
@@ -618,7 +667,7 @@ function App() {
         </div>
       )}
       <header className="topbar">
-        <div className="brand">
+        <div className="brand" title="Build a writing practice">
           <span className="brand-mark">W</span>
           <div>
             <strong>Wrava</strong>
@@ -645,9 +694,12 @@ function App() {
             </button>
           </nav>
         )}
+        {workspace && settings.compactChrome && (
+          <ActivityStrip stats={stats} settings={settings} pace={weeklyPace} variant="inline" />
+        )}
         <div className="topbar-actions">
           {workspace && settings.showSessionTimer && (
-            <SessionTimer onFinish={setStatus} />
+            <SessionTimer timer={sessionTimer} variant={settings.compactChrome ? "slim" : "full"} />
           )}
           <button className="icon-button theme-toggle" onClick={toggleTheme}
             aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
@@ -667,7 +719,9 @@ function App() {
           {workspace && (
             <>
               <button
-                className="secondary-button"
+                className="secondary-button topbar-button"
+                aria-label="New file"
+                title="New file"
                 onClick={() => {
                   if (draftChanged && !window.confirm("Discard your unsaved changes and create a new document?")) {
                     return;
@@ -680,21 +734,30 @@ function App() {
                 }}
                 disabled={busy}
               >
-                New file
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+                <span className="button-label">New file</span>
               </button>
-              <button className="secondary-button" onClick={refreshWorkspace} disabled={busy}>
-                Refresh
+              <button className="secondary-button topbar-button" aria-label="Refresh" title="Refresh"
+                onClick={refreshWorkspace} disabled={busy}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4" />
+                </svg>
+                <span className="button-label">Refresh</span>
               </button>
             </>
           )}
-          <button className="primary-button" onClick={chooseWorkspace} disabled={busy}>
+          <button className="primary-button workspace-button" onClick={chooseWorkspace} disabled={busy}>
             {workspace ? "Change folder" : "Choose writing folder"}
           </button>
         </div>
       </header>
 
-      <ActivityStrip stats={stats} settings={settings} pace={weeklyPace}
-        compact={page !== "write" || focusMode} />
+      {!settings.compactChrome && !focusMode && (
+        <ActivityStrip stats={stats} settings={settings} pace={weeklyPace}
+          variant={page === "write" ? "full" : "compact"} />
+      )}
 
       {page === "analytics" && analytics ? (
         <AnalyticsPage analytics={analytics} />
@@ -765,21 +828,65 @@ function App() {
           </aside>}
 
           <section className="editor-panel">
+            {focusMode && (
+              <div className="focus-controls">
+                {settings.showSessionTimer && <SessionTimer timer={sessionTimer} variant="full" />}
+                <button type="button" className="focus-exit" onClick={() => setFocusMode(false)}
+                  aria-label="Exit focus mode" title="Exit focus mode (Escape)">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5" />
+                  </svg>
+                  <span>Exit focus</span>
+                </button>
+              </div>
+            )}
             {document ? (
               <>
                 <div className="document-header">
                   <div className="document-heading">
-                    <p className="eyebrow">Now writing</p>
+                    {!settings.compactChrome && <p className="eyebrow">Now writing</p>}
                     <InlineNameEditor key={`title:${document.path}`} value={title}
                       display={title || "Untitled"} label="Writing title" busy={busy}
                       heading onRename={changeWritingTitle} />
-                    <div className="document-filename">
+                    <div className="document-filename" title={document.path}>
                       <InlineNameEditor key={`file:${document.path}`}
                         value={(document.path.split(/[/\\]/).pop() ?? document.path).replace(/\.md$/i, "")}
-                        display={document.path} label="File name" extension=".md"
+                        display={filename} label="File name" extension=".md"
                         busy={busy} onRename={renameDocument} />
                     </div>
                   </div>
+                  {settings.compactChrome && (
+                    <details className="meta-disclosure">
+                      <summary className="meta-summary" aria-label="Edit tags and feeling" title="Edit tags and feeling">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M20 13 13 20l-9-9V4h7l9 9Z" />
+                          <circle cx="7.5" cy="7.5" r="1.2" />
+                        </svg>
+                        <span className="meta-chips">
+                          {parsedTags.slice(0, 2).map((tag) => (
+                            <span className="meta-chip" key={`tag-${tag}`}>{tag}</span>
+                          ))}
+                          {parsedTags.length > 2 && <span className="meta-chip">+{parsedTags.length - 2}</span>}
+                          {settings.showEmotionalCheckIn && parsedEmotions.slice(0, 1).map((emotion) => (
+                            <span className="meta-chip meta-feeling" key={`emotion-${emotion}`}>{emotion}</span>
+                          ))}
+                          {settings.showEmotionalCheckIn && parsedEmotions.length > 1 && (
+                            <span className="meta-chip">+{parsedEmotions.length - 1}</span>
+                          )}
+                          {!parsedTags.length && !(settings.showEmotionalCheckIn && parsedEmotions.length) && (
+                            <span className="meta-empty">Tags{settings.showEmotionalCheckIn ? " & feeling" : ""}</span>
+                          )}
+                        </span>
+                        {(tagsChanged || emotionChanged) && (
+                          <span className="meta-dirty" aria-label="Unsaved tags or feeling" title="Unsaved tags or feeling" />
+                        )}
+                      </summary>
+                      <div className="meta-popover">
+                        {tagEditor}
+                        {emotionEditor}
+                      </div>
+                    </details>
+                  )}
                   <div className="document-actions">
                     <button
                       className="icon-button focus-button"
@@ -795,12 +902,19 @@ function App() {
                       </svg>
                     </button>
                     <button
-                      className="secondary-button"
+                      className="secondary-button editor-mode-toggle"
                       onClick={() =>
                         changeEditorMode(editorMode === "rich" ? "source" : "rich")
                       }
+                      aria-label={editorMode === "rich" ? "Markdown source" : "Rich editor"}
+                      title={editorMode === "rich" ? "Switch to Markdown source" : "Switch to rich editor"}
                     >
-                      {editorMode === "rich" ? "Markdown source" : "Rich editor"}
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        {editorMode === "rich"
+                          ? <path d="m8 5-5 7 5 7M16 5l5 7-5 7" />
+                          : <path d="M4 7h16M4 12h10M4 17h13" />}
+                      </svg>
+                      <span className="button-label">{editorMode === "rich" ? "Markdown source" : "Rich editor"}</span>
                     </button>
                     <button
                       className="primary-button"
@@ -823,50 +937,7 @@ function App() {
                     <button onClick={() => wrapSelection("[", "](https://)", "link text")}>Link</button>
                   </div>
                 )}
-                <div className="tag-editor">
-                  <label htmlFor="document-tags">Tags</label>
-                  <input
-                    id="document-tags"
-                    value={tagInput}
-                    onChange={(event) => setTagInput(event.currentTarget.value)}
-                    placeholder="essay, work, reflection"
-                  />
-                  <span className={tagsChanged ? "tag-save-state changed" : "tag-save-state"}>
-                    {tagsChanged ? "Included in next save" : "Saved"}
-                  </span>
-                </div>
-                {settings.showEmotionalCheckIn && (
-                  <div className="emotion-editor">
-                    <span className="emotion-label" id="document-emotion-label">Feeling</span>
-                    <div className="emotion-chips" role="group" aria-labelledby="document-emotion-label">
-                      {emotionOptions.map((emotion) => {
-                        const active = selectedEmotions.includes(emotion);
-                        return (
-                          <button
-                            key={emotion}
-                            type="button"
-                            className={active ? "emotion-chip selected" : "emotion-chip"}
-                            aria-pressed={active}
-                            onClick={() => toggleEmotion(emotion)}
-                          >
-                            {emotion}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <input
-                      type="text"
-                      value={emotionReasonInput}
-                      onChange={(event) => setEmotionReasonInput(event.currentTarget.value)}
-                      placeholder="What's behind it? (optional)"
-                      aria-label="Reason for this feeling"
-                      disabled={selectedEmotions.length === 0}
-                    />
-                    <span className={emotionChanged ? "tag-save-state changed" : "tag-save-state"}>
-                      {emotionChanged ? "Included in next save" : "Saved"}
-                    </span>
-                  </div>
-                )}
+                {!settings.compactChrome && <>{tagEditor}{emotionEditor}</>}
                 <div className="writing-surface">
                   {editorMode === "source" ? (
                     <CodeMirror

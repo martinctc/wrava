@@ -73,11 +73,13 @@ const { chromium } = require(process.env.WRAVA_PLAYWRIGHT || "playwright-core");
     await settings(async () => {
       assert.equal(await page.getByLabel("Autosave", { exact: true }).isChecked(), true);
       assert.equal(await page.getByLabel("Colour theme").inputValue(), "dark");
+      assert.equal(await page.getByLabel("Compact headers", { exact: true }).isChecked(), true);
       await page.getByRole("slider").fill("24");
       await page.getByLabel("Daily goal").fill("400");
       await page.getByLabel("Weekly goal").fill("2000");
     });
     await button("Choose writing folder").first().click();
+    await page.locator(".activity-summary").click();
     assert.equal(await page.getByRole("progressbar", { name: "Today goal progress" }).getAttribute("aria-valuemax"), "400");
     await page.evaluate(() => {
       window.testStorage.workspace.stats.todayNet = -20;
@@ -89,6 +91,8 @@ const { chromium } = require(process.env.WRAVA_PLAYWRIGHT || "playwright-core");
     assert.match(await page.locator(".metric-card").first().innerText(), /-20 net words/);
     assert.match(await page.locator(".metric-card").nth(1).innerText(), /per day needed/);
     assert.equal(await page.locator(".more-activity").getAttribute("open"), null);
+    assert.match(await page.locator(".activity-summary").innerText(), /Today\s+-20\s+net/);
+    await page.locator(".activity-summary").click();
     assert.match(await page.locator(".file-button").first().innerText(), /second\.md/);
     await button("Sort documents oldest first").click();
     assert.match(await page.locator(".file-button").first().innerText(), /first\.md/);
@@ -158,7 +162,9 @@ const { chromium } = require(process.env.WRAVA_PLAYWRIGHT || "playwright-core");
     await page.keyboard.press("Control+s");
     await button("Saving…").waitFor();
     await page.keyboard.insertText(" newer edit");
+    await page.locator(".meta-summary").click();
     await page.getByLabel("Tags", { exact: true }).fill("new-tag");
+    await page.locator(".meta-summary").click();
     await page.keyboard.press("Control+s");
     await page.waitForFunction(() => window.testStorage.active === 0);
     assert.match(await source.innerText(), /newer edit/);
@@ -250,9 +256,60 @@ const { chromium } = require(process.env.WRAVA_PLAYWRIGHT || "playwright-core");
     await page.locator(".file-button").filter({ hasText: "first.md" }).click();
     await settings(async () => { await page.getByRole("slider").fill("12"); });
     assert.equal(await rich.evaluate(el => getComputedStyle(el).fontSize), "12px");
+    const geometry = await page.evaluate(() => {
+      const rect = (selector) => document.querySelector(selector)?.getBoundingClientRect() ?? null;
+      const topbar = rect(".topbar");
+      const header = rect(".document-header");
+      const crepeBar = rect(".milkdown-top-bar");
+      const surface = rect(".writing-surface");
+      const topbarNode = document.querySelector(".topbar");
+      return {
+        topbarHeight: topbar?.height ?? null,
+        headerHeight: header?.height ?? null,
+        crepeHeight: crepeBar?.height ?? null,
+        chromeAboveEditor: crepeBar?.top ?? null,
+        surfaceHeight: surface?.height ?? null,
+        viewportHeight: innerHeight,
+        topbarOverflow: topbarNode ? topbarNode.scrollWidth - topbarNode.clientWidth : 0,
+      };
+    });
+    assert.ok(geometry.topbarHeight !== null && geometry.topbarHeight <= 54,
+      `compact top rail should be about 52px high, got ${geometry.topbarHeight}`);
+    assert.ok(geometry.headerHeight !== null && geometry.headerHeight <= 46,
+      `compact document header should be about 44px high, got ${geometry.headerHeight}`);
+    assert.ok(geometry.crepeHeight !== null && geometry.crepeHeight <= 38,
+      `rich formatting bar should be about 36px high, got ${geometry.crepeHeight}`);
+    assert.ok(geometry.chromeAboveEditor !== null && geometry.chromeAboveEditor <= 190,
+      `chrome above the editor should be <=190px, got ${geometry.chromeAboveEditor}`);
+    assert.ok(geometry.surfaceHeight !== null && geometry.surfaceHeight >= geometry.viewportHeight * 0.70,
+      `editor surface should own at least 70% of the window height, got ${geometry.surfaceHeight}/${geometry.viewportHeight}`);
+    assert.equal(geometry.topbarOverflow <= 1, true, "compact top rail should not overflow horizontally");
     if (process.env.WRAVA_SCREENSHOT_DIR) {
       await page.screenshot({ path: require("node:path").join(process.env.WRAVA_SCREENSHOT_DIR, "wrava-writing-controls-narrow.png") });
     }
+    await button("Enter focus mode").click();
+    assert.equal(await page.locator(".topbar").isVisible(), false);
+    assert.equal(await page.locator(".document-header").isVisible(), false);
+    assert.equal(await page.locator(".statusbar").isVisible(), false);
+    assert.equal(await page.locator(".focus-controls").isVisible(), true);
+    assert.equal(await page.locator(".writing-surface").isVisible(), true);
+    // The Exit focus control must be hit-testable: Crepe's sticky bar used to
+    // paint over it, which isVisible() alone cannot catch.
+    const exitReachable = await page.evaluate(() => {
+      const exit = document.querySelector(".focus-exit");
+      if (!exit) return false;
+      const rect = exit.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      return !!hit && exit.contains(hit);
+    });
+    assert.equal(exitReachable, true, "Exit focus control must receive clicks in focus mode");
+    await page.locator(".focus-exit").click();
+    assert.equal(await page.locator(".focus-controls").count(), 0);
+    assert.equal(await page.locator(".topbar").isVisible(), true);
+    await button("Enter focus mode").click();
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator(".focus-controls").count(), 0);
+    assert.equal(await page.locator(".topbar").isVisible(), true);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
     // Document search covers what a document says, not only what it is called.
@@ -301,10 +358,17 @@ const { chromium } = require(process.env.WRAVA_PLAYWRIGHT || "playwright-core");
     await demo.getByRole("button", { name: "Settings", exact: true }).click();
     await demo.getByLabel("Monthly goal").fill("2000");
     await demo.getByLabel("Default document order").selectOption("oldest");
+    await demo.getByLabel("Writing session timer", { exact: true }).check();
     await demo.getByRole("button", { name: "Save settings", exact: true }).click();
+    await demo.locator(".session-timer-slim").waitFor();
+    await demo.locator(".session-timer-options-popover summary").click();
+    assert.equal(await demo.locator(".session-timer-preset select").isVisible(), true);
+    await demo.locator(".session-timer-options-popover summary").click();
     assert.match(await demo.locator(".file-button").first().innerText(), /2026-09-10 Morning pages/);
+    await demo.locator(".activity-summary").click();
     await demo.locator(".more-activity summary").click();
     assert.equal(await demo.getByRole("progressbar", { name: "This month goal progress" }).getAttribute("aria-valuemax"), "2000");
+    await demo.locator(".activity-summary").click();
     await demo.locator(".file-button").first().click();
     await demo.getByRole("button", { name: "Markdown source", exact: true }).click();
     await demo.locator(".cm-content").click();
@@ -328,6 +392,13 @@ const { chromium } = require(process.env.WRAVA_PLAYWRIGHT || "playwright-core");
     await demoSearch.fill("");
     await demo.locator(".file-button").filter({ hasText: "2026-09-10 Morning pages" }).waitFor();
     assert.equal(await demo.locator(".file-button").count(), 4, "an empty query restores the demo list");
+
+    await demo.getByRole("button", { name: "Settings", exact: true }).click();
+    await demo.getByLabel("Compact headers", { exact: true }).uncheck();
+    await demo.getByRole("button", { name: "Save settings", exact: true }).click();
+    assert.match(await demo.locator(".app-shell").getAttribute("class"), /roomy-chrome/);
+    assert.equal(await demo.locator(".activity-summary").count(), 0);
+    await demo.locator(".metric-strip").waitFor();
 
     assert.deepEqual(errors, []);
     console.log("PASS: writing controls, goals, dashboard hierarchy, document ordering, document content search and persistence");

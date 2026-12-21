@@ -118,6 +118,57 @@
 [data-theme="dark"] .goal-track span { background: var(--dark-accent); }
 [data-theme="dark"] .document-sort:hover { background: #344335; }
 
+[data-theme="dark"] :is(.activity-summary, .meta-summary) {
+  color: var(--dark-muted);
+  background: var(--dark-raised);
+  border-color: var(--dark-border);
+}
+
+[data-theme="dark"] :is(.activity-summary:hover, .activity-rail[open] > .activity-summary,
+  .meta-summary:hover, .meta-disclosure[open] > .meta-summary) {
+  background: #344335;
+  border-color: var(--dark-accent);
+}
+
+[data-theme="dark"] .activity-summary strong { color: #e2e7df; }
+[data-theme="dark"] .activity-open { color: var(--dark-accent); }
+[data-theme="dark"] .activity-summary .negative { color: #f0a69b; }
+
+[data-theme="dark"] :is(.activity-popover, .meta-popover, .session-timer-options) {
+  background: var(--dark-surface);
+  border-color: var(--dark-border);
+}
+
+[data-theme="dark"] .meta-chip {
+  color: var(--dark-accent);
+  background: #344335;
+}
+
+[data-theme="dark"] .meta-feeling {
+  color: #e8c090;
+  background: #3f3524;
+}
+
+[data-theme="dark"] .meta-empty { color: var(--dark-muted); }
+[data-theme="dark"] .meta-dirty { background: #e8c090; }
+[data-theme="dark"] .meta-popover :is(.tag-editor, .emotion-editor) { border-color: var(--dark-border); }
+
+[data-theme="dark"] .session-timer-options-popover > summary { color: var(--dark-muted); }
+[data-theme="dark"] :is(.session-timer-options-popover > summary:hover,
+  .session-timer-options-popover[open] > summary,
+  .session-timer-reset-labelled:hover) {
+  color: #e2e7df;
+  background: #344335;
+}
+
+[data-theme="dark"] .focus-exit {
+  color: #e2e7df;
+  background: rgba(42, 50, 43, 0.94);
+  border-color: var(--dark-border);
+}
+
+[data-theme="dark"] .focus-exit:hover { background: #344335; }
+
 [data-theme="dark"] .forget-workspace {
   color: var(--dark-muted);
   border-color: var(--dark-border);
