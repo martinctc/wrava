@@ -124,10 +124,14 @@ button {
   min-height: 72px;
   gap: 12px;
   padding: 0 24px;
+  /* Reproduce the original spread-out rail: brand left, tabs between,
+     actions right. The compact rail keeps its left-clustered tabs. */
+  justify-content: space-between;
 }
 
 .roomy-chrome .topbar-actions {
   gap: 12px;
+  margin-left: 0;
 }
 
 .topbar-button,
@@ -635,7 +639,9 @@ button:disabled {
   position: absolute;
   top: 12px;
   right: 16px;
-  z-index: 6;
+  /* Must outrank Crepe's sticky top bar (z-index: 10) or the Exit focus
+     control and timer are painted - and hit-tested - underneath it. */
+  z-index: 12;
   display: flex;
   align-items: center;
   gap: 8px;

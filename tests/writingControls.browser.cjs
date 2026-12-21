@@ -293,6 +293,20 @@ const { chromium } = require(process.env.WRAVA_PLAYWRIGHT || "playwright-core");
     assert.equal(await page.locator(".statusbar").isVisible(), false);
     assert.equal(await page.locator(".focus-controls").isVisible(), true);
     assert.equal(await page.locator(".writing-surface").isVisible(), true);
+    // The Exit focus control must be hit-testable: Crepe's sticky bar used to
+    // paint over it, which isVisible() alone cannot catch.
+    const exitReachable = await page.evaluate(() => {
+      const exit = document.querySelector(".focus-exit");
+      if (!exit) return false;
+      const rect = exit.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      return !!hit && exit.contains(hit);
+    });
+    assert.equal(exitReachable, true, "Exit focus control must receive clicks in focus mode");
+    await page.locator(".focus-exit").click();
+    assert.equal(await page.locator(".focus-controls").count(), 0);
+    assert.equal(await page.locator(".topbar").isVisible(), true);
+    await button("Enter focus mode").click();
     await page.keyboard.press("Escape");
     assert.equal(await page.locator(".focus-controls").count(), 0);
     assert.equal(await page.locator(".topbar").isVisible(), true);
