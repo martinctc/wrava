@@ -4,6 +4,14 @@ This file tracks user-facing changes. Wrava follows [Semantic
 Versioning](https://semver.org/); the version stays below `1.0.0` while the
 core feature set is still settling.
 
+## Unreleased
+
+### Changed
+
+- The default Write view is denser: the top bar and activity summary share one compact rail, the document header is slimmer with inline tags and feeling in a disclosure, and the rich editor formatting bar is shorter. More of the window is available for writing.
+- Focus mode hides the top rail, document header, tags, and status bar, leaving the writing surface with a small always-visible Exit focus control and the session timer when enabled.
+- Added a **Compact headers** setting (on by default) so the original roomier layout remains available.
+
 ## 0.1.4 - 2026-12-09
 
 ### Fixed

@@ -30,10 +30,10 @@ browser (no install, nothing is saved) · [Landing page](https://martinctc.githu
 - **Rich editor** — WYSIWYG editing that writes ordinary Markdown.
 - **Source editor** — full Markdown source control when needed.
 - **Formatting** — H1, H2, H3, bold, italic, underline, and links.
-- **Focus mode** — reclaim screen space via the icon beside editor controls; press Escape to exit. Analytics and Focus use a compact activity summary.
+- **Focus mode** — hides the top rail, document header, tags, and status bar, leaving the writing surface with an always-visible Exit focus control; press Escape to exit. The session timer stays reachable there when enabled.
 
 ### Settings
-- **Appearance** — instant Light/Dark switch; Settings panel remembers choices per device.
+- **Appearance** — instant Light/Dark switch plus a **Compact headers** toggle (on by default) for the denser top rail and document header; turn it off for the original roomier layout. Settings panel remembers choices per device.
 - **Autosave** — saves writing and tags after a 2-second pause (default on). Manual save and Ctrl+S work immediately. Failed saves show a retry error. (Demo saves only in memory; reload clears it.)
 - **Editor size** — text-size slider from 12 to 28 px (16 px default) affects both editors only.
 - **Editor font** — choose the system default, a serif, or a monospace face for both editors, with a live preview. The rest of the interface keeps the system font.
@@ -43,7 +43,7 @@ browser (no install, nothing is saved) · [Landing page](https://martinctc.githu
 - **Writing session timer** — optional Pomodoro-style countdown in the topbar with 25-/50-minute presets or a custom length, start/pause/resume/reset, a progress bar, and a quiet end-of-session message. Nothing is tracked or enforced. Off by default.
 
 ### Analytics
-- **Activity totals** — today, this week, this month, and this year; includes net document growth.
+- **Activity totals** — today, this week, this month, and this year; includes net document growth. In the compact Write view, today and this week stay inline in the top rail while the full metric cards and month/year detail open from **Activity**.
 - **Goals** — optional daily/weekly/monthly/yearly net-word targets (0 disables). Progress bar shows pace needed, including average words per calendar day and daily catch-up rate for weekly goals. Negative totals stay visible; progress starts at zero.
 - **Trend & consistency** — 12-week writing trend and 84-day heatmap.
 - **Breakdowns** — per-document and per-tag activity (current word count, words added, net change).

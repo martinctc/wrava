@@ -9,6 +9,14 @@ test("defaults to system spelling and migrates an existing theme preference", ()
   assert.deepEqual(loadSettings(storage({})).settings, defaultSettings);
   assert.equal(loadSettings(storage({ "wrava.theme": "dark" })).settings.theme, "dark");
   assert.equal(loadSettings(storage({})).settings.spelling, "system");
+  assert.equal(loadSettings(storage({})).settings.compactChrome, true);
+});
+
+test("older saved settings default to compact headers and can opt out", () => {
+  const legacy = { ...defaultSettings } as Record<string, unknown>;
+  delete legacy.compactChrome;
+  assert.equal(validateSettings(legacy).compactChrome, true);
+  assert.equal(validateSettings({ ...legacy, compactChrome: false }).compactChrome, false);
 });
 
 test("round-trips settings without letting legacy theme override them", () => {
@@ -55,6 +63,10 @@ test("invalid or inaccessible settings report errors explicitly", () => {
     assert.throws(() => validateSettings({ ...defaultSettings, showSessionTimer }));
   }
   assert.equal(validateSettings({ ...defaultSettings, showSessionTimer: true }).showSessionTimer, true);
+  for (const compactChrome of ["true", 1, null]) {
+    assert.throws(() => validateSettings({ ...defaultSettings, compactChrome }));
+  }
+  assert.equal(validateSettings({ ...defaultSettings, compactChrome: false }).compactChrome, false);
   assert.match(loadSettings(storage({ [SETTINGS_KEY]: "not json" })).error ?? "", /Could not load/);
   assert.match(loadSettings({ getItem() { throw new Error("blocked"); } }).error ?? "", /blocked/);
 });

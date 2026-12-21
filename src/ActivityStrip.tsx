@@ -2,26 +2,74 @@ import type { Settings } from "./settings";
 import type { ActivityStats } from "./types";
 import { goalProgress } from "./writingProgress";
 
-export function ActivityStrip({ stats, settings, pace, compact }: {
+export type ActivityStripVariant = "full" | "compact" | "inline";
+
+function netLabel(net: number) {
+  return `${net >= 0 ? "+" : ""}${net.toLocaleString()}`;
+}
+
+export function ActivityStrip({ stats, settings, pace, variant }: {
   stats: ActivityStats;
   settings: Settings;
   pace: { average: number; needed: number };
-  compact: boolean;
+  variant: ActivityStripVariant;
 }) {
-  if (compact) {
+  if (variant === "compact") {
     return (
       <div className="metric-strip-compact" aria-label="Writing activity summary">
         <strong>{stats.todayAdded.toLocaleString()}</strong>
         <span>words added today</span>
         <span className={stats.todayNet < 0 ? "negative" : ""}>
-          {stats.todayNet >= 0 ? "+" : ""}{stats.todayNet.toLocaleString()} net growth
+          {netLabel(stats.todayNet)} net growth
         </span>
       </div>
     );
   }
 
+  if (variant === "inline") {
+    return (
+      <details className="activity-rail">
+        <summary className="activity-summary" title="Writing activity">
+          <span className="activity-today">
+            Today{" "}
+            <strong className={stats.todayNet < 0 ? "negative" : ""}>
+              {netLabel(stats.todayNet)}
+            </strong>{" "}
+            net
+          </span>
+          <span className="activity-sep" aria-hidden="true">·</span>
+          <span className="activity-week">
+            This week{" "}
+            <strong className={stats.weekNet < 0 ? "negative" : ""}>
+              {netLabel(stats.weekNet)}
+            </strong>{" "}
+            net
+          </span>
+          <span className="activity-open">Activity</span>
+        </summary>
+        <div className="activity-popover">
+          <section className="metric-strip" aria-label="Writing activity">
+            <ActivityMetrics stats={stats} settings={settings} pace={pace} />
+          </section>
+        </div>
+      </details>
+    );
+  }
+
   return (
     <section className="metric-strip" aria-label="Writing activity">
+      <ActivityMetrics stats={stats} settings={settings} pace={pace} />
+    </section>
+  );
+}
+
+function ActivityMetrics({ stats, settings, pace }: {
+  stats: ActivityStats;
+  settings: Settings;
+  pace: { average: number; needed: number };
+}) {
+  return (
+    <>
       <div className="metric-primary">
         <MetricCard label="Today" added={stats.todayAdded} net={stats.todayNet}
           documents={stats.todayDocuments} goal={settings.goals.today} />
@@ -41,7 +89,7 @@ export function ActivityStrip({ stats, settings, pace, compact }: {
             documents={stats.yearDocuments} goal={settings.goals.year} />
         </div>
       </details>
-    </section>
+    </>
   );
 }
 

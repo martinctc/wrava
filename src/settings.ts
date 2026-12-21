@@ -15,6 +15,7 @@ export type Settings = {
   documentOrder: "newest" | "oldest";
   showEmotionalCheckIn: boolean;
   showSessionTimer: boolean;
+  compactChrome: boolean;
 };
 
 export const SETTINGS_KEY = "wrava.settings.v1";
@@ -29,6 +30,7 @@ export const defaultSettings: Settings = {
   documentOrder: "newest",
   showEmotionalCheckIn: false,
   showSessionTimer: false,
+  compactChrome: true,
 };
 
 export function validateSettings(value: unknown): Settings {
@@ -82,6 +84,12 @@ export function validateSettings(value: unknown): Settings {
   const showSessionTimer = data.showSessionTimer === undefined
     ? defaultSettings.showSessionTimer
     : data.showSessionTimer;
+  if (data.compactChrome !== undefined && typeof data.compactChrome !== "boolean") {
+    throw new Error("Compact headers must be a boolean.");
+  }
+  const compactChrome = data.compactChrome === undefined
+    ? defaultSettings.compactChrome
+    : data.compactChrome;
   return {
     theme: data.theme,
     spelling: data.spelling,
@@ -94,6 +102,7 @@ export function validateSettings(value: unknown): Settings {
     documentOrder,
     showEmotionalCheckIn,
     showSessionTimer,
+    compactChrome,
   };
 }
 
