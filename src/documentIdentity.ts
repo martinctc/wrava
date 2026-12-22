@@ -9,7 +9,10 @@ export const MAX_GENERATED_FILENAME_LENGTH = 80;
 export type EmotionalCheckIn = { emotion: string[]; emotionReason?: string };
 
 // Emotions offered by the emotional check-in picker (Apple Journal style).
-export const EMOTIONS: string[] = [
+// The original eleven are the collapsed default; the full fifty appear under
+// the "See more emotions" disclosure, grouped by tone. Feelings stay free
+// strings in front matter, so growing this list never migrates a document.
+export const CORE_EMOTIONS: string[] = [
   "happy",
   "sad",
   "focused",
@@ -22,6 +25,66 @@ export const EMOTIONS: string[] = [
   "motivated",
   "content",
 ];
+
+export type EmotionGroup = { label: string; emotions: string[] };
+
+// The whole vocabulary in six scannable groups (issue #22), drawn from
+// Plutchik's wheel and Parrot's taxonomy with one word per intensity family.
+// The groups partition the set: every feeling appears exactly once, the core
+// eleven included.
+export const EMOTION_GROUPS: EmotionGroup[] = [
+  {
+    label: "Bright & joyful",
+    emotions: [
+      "happy", "excited", "inspired", "motivated", "creative",
+      "proud", "amused", "delighted", "enthusiastic", "playful",
+    ],
+  },
+  {
+    label: "Calm & content",
+    emotions: [
+      "content", "calm", "peaceful", "relaxed", "grateful",
+      "hopeful", "satisfied", "secure", "relieved", "rested",
+    ],
+  },
+  {
+    label: "Focused & driven",
+    emotions: [
+      "focused", "determined", "curious", "interested",
+      "energetic", "confident", "absorbed", "eager",
+    ],
+  },
+  {
+    label: "Warm & connected",
+    emotions: ["loving", "caring", "connected", "nostalgic", "sentimental", "wistful"],
+  },
+  {
+    label: "Low & heavy",
+    emotions: [
+      "sad", "tired", "lonely", "disappointed", "melancholy",
+      "drained", "bored", "discouraged", "guilty",
+    ],
+  },
+  {
+    label: "Tense & troubled",
+    emotions: ["anxious", "stressed", "overwhelmed", "restless", "frustrated", "worried", "angry"],
+  },
+];
+
+// Flat list of every feeling: the original eleven first in their historical
+// order, then the rest in group order. Derived from the groups above so the
+// two lists can never drift apart.
+export const EMOTIONS: string[] = [
+  ...new Set([...CORE_EMOTIONS, ...EMOTION_GROUPS.flatMap((group) => group.emotions)]),
+];
+
+// The chips shown while the disclosure is collapsed: the original eleven plus
+// any feeling the open document already carries, so an active selection is
+// never hidden behind "See more emotions".
+export function collapsedEmotions(selected: string[]): string[] {
+  const core = new Set(CORE_EMOTIONS);
+  return [...CORE_EMOTIONS, ...selected.filter((emotion) => !core.has(emotion))];
+}
 
 // Accepts the scalar (`emotion: happy`), comma-separated (`emotion: happy, tired`)
 // and inline-list (`emotion: [happy, tired]`) forms, as well as the arrays the

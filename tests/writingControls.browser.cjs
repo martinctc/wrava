@@ -47,9 +47,19 @@ const { chromium } = require(process.env.WRAVA_PLAYWRIGHT || "playwright-core");
               await new Promise(resolve => setTimeout(resolve, test.delay));
               if (test.fail) throw new Error("Disk is read-only");
               const tags = [...new Set(args.tags.map(tag => tag.toLowerCase()))].sort();
+              const emotion = args.emotion || [];
               const body = args.content.replace(/^---\n[\s\S]*?\n---\n/, "");
-              const content = tags.length ? `---\ntags: [${tags.join(", ")}]\n---\n${body}` : body;
-              docs[args.path] = { ...docs[args.path], content, tags };
+              // Mirrors the Rust command: tags and feelings are written to the
+              // front matter and come back on the saved document, which is what
+              // settles the draft.
+              const front = [
+                tags.length ? `tags: [${tags.join(", ")}]` : "",
+                emotion.length === 1 ? `emotion: ${emotion[0]}` : "",
+                emotion.length > 1 ? `emotion: [${emotion.join(", ")}]` : "",
+                emotion.length && args.emotionReason ? `emotion_reason: ${args.emotionReason}` : "",
+              ].filter(Boolean);
+              const content = front.length ? `---\n${front.join("\n")}\n---\n${body}` : body;
+              docs[args.path] = { ...docs[args.path], content, tags, emotion, emotionReason: args.emotionReason };
               return structuredClone({ workspace, document: docs[args.path] });
             } finally { test.active--; }
           }
@@ -207,6 +217,42 @@ const { chromium } = require(process.env.WRAVA_PLAYWRIGHT || "playwright-core");
     await button("Save").click();
     await saved();
     assert.equal(await page.getByRole("alert").count(), 0);
+
+    // The emotional check-in (issue #22): eleven feelings collapsed, the
+    // whole vocabulary behind the disclosure, and a selection never hidden by
+    // collapsing again. Runs in the compact meta popover, dark theme, at the
+    // 760px minimum window width.
+    await page.setViewportSize({ width: 760, height: 900 });
+    await settings(async () => { await page.getByLabel("Emotional check-in", { exact: true }).check(); });
+    await page.locator(".meta-summary").click();
+    const chips = page.locator(".emotion-chip");
+    const more = page.locator(".emotion-more");
+    assert.equal(await chips.count(), 11, "collapsed shows exactly today's eleven feelings");
+    assert.equal(await more.getAttribute("aria-expanded"), "false");
+    assert.equal(await page.getByLabel("Reason for this feeling").isDisabled(), true, "a reason needs a feeling");
+    await more.click();
+    assert.equal(await more.getAttribute("aria-expanded"), "true");
+    assert.equal(await chips.count(), 50, "expanding reveals the whole vocabulary");
+    assert.equal(await page.locator(".emotion-group-label").count(), 6, "expanded feelings sit in six groups");
+    assert.equal(await page.evaluate(() => {
+      const popover = document.querySelector(".meta-popover");
+      return !!popover && popover.getBoundingClientRect().bottom <= innerHeight + 1;
+    }), true, "the meta popover stays inside the viewport with the full list open");
+    if (process.env.WRAVA_SCREENSHOT_DIR) {
+      await page.screenshot({ path: require("node:path").join(process.env.WRAVA_SCREENSHOT_DIR, "wrava-emotions-expanded-dark.png") });
+    }
+    await page.getByRole("button", { name: "hopeful", exact: true }).click();
+    assert.equal(await page.getByRole("button", { name: "hopeful", exact: true }).getAttribute("aria-pressed"), "true");
+    assert.equal(await page.getByLabel("Reason for this feeling").isDisabled(), false, "a feeling enables the reason");
+    await more.click();
+    assert.equal(await more.getAttribute("aria-expanded"), "false");
+    assert.equal(await chips.count(), 12, "the selected extended feeling stays visible when collapsed");
+    await page.getByRole("button", { name: "hopeful", exact: true }).waitFor();
+    await page.keyboard.press("Control+s");
+    await saved();
+    assert.deepEqual(await page.evaluate(() => window.testStorage.calls.at(-1).emotion), ["hopeful"]);
+    await page.locator(".meta-summary").click();
+    await page.setViewportSize({ width: 1280, height: 900 });
 
     await settings(async () => {
       await page.getByLabel("Autosave", { exact: true }).uncheck();
@@ -399,6 +445,25 @@ const { chromium } = require(process.env.WRAVA_PLAYWRIGHT || "playwright-core");
     assert.match(await demo.locator(".app-shell").getAttribute("class"), /roomy-chrome/);
     assert.equal(await demo.locator(".activity-summary").count(), 0);
     await demo.locator(".metric-strip").waitFor();
+
+    // Roomy layout at 760px: the picker sits inline in the document header
+    // and the disclosure behaves the same way there, with no overflow.
+    await demo.setViewportSize({ width: 760, height: 640 });
+    await demo.getByRole("button", { name: "Settings", exact: true }).click();
+    await demo.getByLabel("Emotional check-in", { exact: true }).check();
+    await demo.getByRole("button", { name: "Save settings", exact: true }).click();
+    await demo.locator(".emotion-editor").waitFor();
+    assert.equal(await demo.locator(".emotion-chip").count(), 11, "roomy collapsed stays at eleven feelings");
+    await demo.locator(".emotion-more").click();
+    assert.equal(await demo.locator(".emotion-more").getAttribute("aria-expanded"), "true");
+    assert.equal(await demo.locator(".emotion-chip").count(), 50, "roomy expands to the full vocabulary");
+    if (process.env.WRAVA_SCREENSHOT_DIR) {
+      await demo.screenshot({ path: require("node:path").join(process.env.WRAVA_SCREENSHOT_DIR, "wrava-emotions-expanded-light-roomy.png") });
+    }
+    await demo.locator(".emotion-more").click();
+    assert.equal(await demo.locator(".emotion-chip").count(), 11, "collapsing returns to the default eleven");
+    assert.equal(await demo.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true,
+      "the expanded-then-collapsed picker leaves no horizontal overflow at 760px");
 
     assert.deepEqual(errors, []);
     console.log("PASS: writing controls, goals, dashboard hierarchy, document ordering, document content search and persistence");
