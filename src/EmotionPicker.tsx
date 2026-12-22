@@ -36,7 +36,7 @@ export function EmotionPicker({ selected, onToggle }: EmotionPickerProps) {
 
   return (
     <div className={expanded ? "emotion-picker expanded" : "emotion-picker"}>
-      <div className="emotion-chips" role="group" aria-labelledby="document-emotion-label">
+      <div id="emotion-chips" className="emotion-chips" role="group" aria-labelledby="document-emotion-label">
         {expanded
           ? EMOTION_GROUPS.map((group) => (
             <Fragment key={group.label}>
@@ -60,6 +60,7 @@ export function EmotionPicker({ selected, onToggle }: EmotionPickerProps) {
         type="button"
         className="emotion-more"
         aria-expanded={expanded}
+        aria-controls="emotion-chips"
         onClick={() => setExpanded((current) => !current)}
       >
         {expanded ? "See fewer emotions" : "See more emotions"}
