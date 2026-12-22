@@ -229,6 +229,7 @@ const { chromium } = require(process.env.WRAVA_PLAYWRIGHT || "playwright-core");
     const more = page.locator(".emotion-more");
     assert.equal(await chips.count(), 11, "collapsed shows exactly today's eleven feelings");
     assert.equal(await more.getAttribute("aria-expanded"), "false");
+    assert.equal(await more.getAttribute("aria-controls"), "emotion-chips");
     assert.equal(await page.getByLabel("Reason for this feeling").isDisabled(), true, "a reason needs a feeling");
     await more.click();
     assert.equal(await more.getAttribute("aria-expanded"), "true");
@@ -251,6 +252,20 @@ const { chromium } = require(process.env.WRAVA_PLAYWRIGHT || "playwright-core");
     await page.keyboard.press("Control+s");
     await saved();
     assert.deepEqual(await page.evaluate(() => window.testStorage.calls.at(-1).emotion), ["hopeful"]);
+
+    // A document carrying a feeling outside the fifty (older or hand-edited
+    // front matter) must stay visible collapsed and get its own group expanded.
+    await page.evaluate(() => { window.testStorage.docs["first.md"].emotion = ["hopeful", "joyful"]; });
+    await page.locator(".file-button").filter({ hasText: "second.md" }).click();
+    await page.locator(".file-button").filter({ hasText: "first.md" }).click();
+    if (!(await page.locator(".meta-popover").isVisible())) await page.locator(".meta-summary").click();
+    assert.equal(await chips.count(), 13, "a legacy selection survives re-reading the document");
+    assert.equal(await page.getByRole("button", { name: "joyful", exact: true }).getAttribute("aria-pressed"), "true");
+    await more.click();
+    assert.equal(await page.locator(".emotion-group-label", { hasText: "From this document" }).count(), 1,
+      "legacy feelings appear in their own group when expanded");
+    assert.equal(await page.getByRole("button", { name: "joyful", exact: true }).getAttribute("aria-pressed"), "true");
+    await more.click();
     await page.locator(".meta-summary").click();
     await page.setViewportSize({ width: 1280, height: 900 });
 
